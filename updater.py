@@ -1,4 +1,4 @@
-"""Verified updates for three fixed MHGU Forge mods; Python standard library only."""
+"""Verified updates for managed MHGU Forge mods; Python standard library only."""
 from dataclasses import dataclass
 from datetime import datetime
 import hashlib
@@ -51,6 +51,7 @@ MODS = (
     Mod('Armor Fusion', 'mhgu-armor-fusion', 'native-armor-fusion.zip', 'armor-fusion', 'armor_fusion.nro'),
     Mod('HuntLog', 'mhgu-huntlog', 'huntlog-mod.zip', 'HuntLog', 'hunter_hud.nro'),
     Mod("MHGU Utility", 'mhgu-utility', 'hunters-compendium.zip', 'hunters-compendium', 'hunters_compendium.nro'),
+    Mod('UI Revamp', 'mhgu-ui-revamp', 'UI-Revamp-updater.zip', 'UI-Native-Rework', 'ui_native_rework.nro'),
 )
 
 

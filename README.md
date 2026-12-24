@@ -14,8 +14,7 @@ A portable Windows updater for [Armor Fusion](https://github.com/Rikiar73574/mhg
 3. Read the result, then start the game normally.
 
 If the updater is elsewhere, select `mhgurecomp.exe` when prompted. No Python
-installation is needed. It checks all four projects' latest stable GitHub
-releases each time you run it; draft and pre-release builds are skipped.
+installation is needed. Only stable GitHub releases are used.
 
 It also checks for a newer updater release. A verified self-update keeps a
 backup of the previous EXE, restarts the new version, then continues with the
@@ -31,8 +30,11 @@ are recognized by `hunters_compendium.nro`, so you do not need to rename folders
 or reinstall. Downloads now come from `mhgu-utility`; the legacy ZIP and plugin
 filenames are intentionally retained for compatibility.
 
-UI Revamp uses `UI-Revamp-updater.zip`. Existing `UI-Native-Rework` installs
-are detected by `ui_native_rework.nro` and updated in place.
+**UI Revamp is optional.** Starting with v0.1.5, the updater skips it unless
+`ui_native_rework.nro` is already installed. To opt in, install
+[UI-Revamp.zip](https://github.com/Rikiar73574/mhgu-ui-revamp/releases/latest/download/UI-Revamp.zip)
+once. To opt out, move its folder outside `mods` while the game is closed.
+If v0.1.4 installed it automatically, the default folder is `mods/UI-Native-Rework`.
 
 Core plugin files are found recursively, regardless of folder names. Extra
 wrapper folders and loose core files are repaired into the correct layout;
@@ -40,7 +42,8 @@ custom fonts and settings move with the mod. Bundles containing separate mod
 folders are split into working installations. Conflicting custom files or
 duplicate core files stop the update before anything is replaced.
 
-Missing mods are installed automatically. Existing mod order and disabled
+Armor Fusion, HuntLog and MHGU Utility still install automatically when missing.
+Existing mod order and disabled
 choices are retained, including disabled wrappers that must be split during
 repair. Older handwritten load-order lists are updated only as needed for new
 installations. Keep the EXE and run it again whenever you want updates.
@@ -54,9 +57,9 @@ The updater uses Python's standard library. Its Windows executable bundles
 CPython and the PyInstaller bootloader. Authored code is MIT; bundled components
 retain their own licenses. The executable's `--licenses` option displays them.
 
-The v0.1.4 executable installed all four public releases in a disposable game
-folder under Wine and reported them up to date on the next run. Physical
-Windows hardware was not available for validation.
+Under Wine, v0.1.5 skipped UI Revamp on a clean install, updated a renamed
+installation in place and skipped it again after removal. Physical Windows
+hardware was not available for validation.
 
 Run the regression suite with `python -m unittest discover -s tests -v`.
 To build on Windows, use official x64 CPython 3.12.10, install

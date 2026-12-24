@@ -15,7 +15,7 @@ import time
 from updater import GitHubClient, UpdateError, assert_game_closed, download_asset, require_plain, sha256
 from windows_ui import game_lock, game_running
 
-VERSION = '0.1.4'
+VERSION = '0.1.5'
 
 
 @dataclass(frozen=True)

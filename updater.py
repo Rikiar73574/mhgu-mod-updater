@@ -51,9 +51,6 @@ MODS = (
     Mod('Armor Fusion', 'mhgu-armor-fusion', 'native-armor-fusion.zip', 'armor-fusion', 'armor_fusion.nro'),
     Mod('HuntLog', 'mhgu-huntlog', 'huntlog-mod.zip', 'HuntLog', 'hunter_hud.nro'),
     Mod("MHGU Utility", 'mhgu-utility', 'hunters-compendium.zip', 'hunters-compendium', 'hunters_compendium.nro'),
-)
-
-OPTIONAL_MODS = (
     Mod('UI Revamp', 'mhgu-ui-revamp', 'UI-Revamp-updater.zip', 'UI-Native-Rework', 'ui_native_rework.nro'),
 )
 
@@ -302,8 +299,8 @@ def discover_plugins(mods):
 @dataclass(frozen=True)
 class Installation:
     target: Path
-    core: Path | None
-    content: Path | None
+    core: Path
+    content: Path
     misplaced: bool
 
 
@@ -316,30 +313,26 @@ def find_target(game, spec, plugins):
     found = [p for p in plugins if p.name.casefold() == spec.nro.casefold()]
     if len(found) > 1:
         raise UpdateError(f'Duplicate {spec.nro} installations; resolve these copies first: ' + ', '.join(map(str, found)))
+    if not found:
+        return None
     canonical = mods / spec.folder
     for child in mods.iterdir() if mods.exists() else []:
         if child.name.upper().casefold() == spec.folder.upper().casefold():
             canonical = child
             require_plain(child)
-    if found:
-        core = found[0]
-        proper = tuple(p.casefold() for p in core.parts[-4:-1]) == ('romfs', 'nativenx', 'plugins')
-        content = core.parents[3] if proper else core.parent
-        outer = top_folder(mods, core)
-        # Keep a custom folder name when it belongs to this mod alone. A shared
-        # wrapper is split into canonical folders without promoting other mods.
-        isolated = outer.is_dir() and sum(p.is_relative_to(outer) for p in plugins) == 1
-        target = outer if content == outer or content != mods and isolated else canonical
-        if target.exists() and not core.is_relative_to(target) and (not target.is_dir() or any(target.iterdir())):
-            raise UpdateError(f'{target} exists without the expected mod; refusing to overwrite it')
-        if content != mods and content != target and any(p != core and p.is_relative_to(content) for p in plugins):
-            raise UpdateError(f'Multiple plugins share the same folder: {content}; separate them before updating')
-        return Installation(target, core, content, core != target/spec.nro_path)
-    require_plain(canonical)
-    if canonical.exists():
-        if not canonical.is_dir() or any(canonical.iterdir()):
-            raise UpdateError(f'{canonical} exists without the expected mod; refusing to overwrite it')
-    return Installation(canonical, None, None, False)
+    core = found[0]
+    proper = tuple(p.casefold() for p in core.parts[-4:-1]) == ('romfs', 'nativenx', 'plugins')
+    content = core.parents[3] if proper else core.parent
+    outer = top_folder(mods, core)
+    # Keep a custom folder name when it belongs to this mod alone. A shared
+    # wrapper is split into canonical folders without promoting other mods.
+    isolated = outer.is_dir() and sum(p.is_relative_to(outer) for p in plugins) == 1
+    target = outer if content == outer or content != mods and isolated else canonical
+    if target.exists() and not core.is_relative_to(target) and (not target.is_dir() or any(target.iterdir())):
+        raise UpdateError(f'{target} exists without the expected mod; refusing to overwrite it')
+    if content != mods and content != target and any(p != core and p.is_relative_to(content) for p in plugins):
+        raise UpdateError(f'Multiple plugins share the same folder: {content}; separate them before updating')
+    return Installation(target, core, content, core != target/spec.nro_path)
 
 
 def promote_content(source, target, core, managed):
@@ -430,11 +423,11 @@ def stage_load_order(mods, temporary, units, plans):
     disabled = {line.strip()[7:].casefold() for line in lines if line.strip().startswith('# off: ')}
     added = []
     for _, location, _, _ in plans:
-        source = top_folder(mods, location.core) if location.core else None
+        source = top_folder(mods, location.core)
         name = location.target.name
         if source == location.target or name in listed or name.casefold() in disabled:
             continue
-        source_off = source is not None and source.is_dir() and (
+        source_off = source.is_dir() and (
             source.name.casefold() in disabled or
             (not modern and order.is_file() and source.name not in listed) or
             (not order.exists() and source.name.startswith('_')))
@@ -474,10 +467,9 @@ def update_game(game_dir, *, check=False, client=None, running=None, log=print):
         mods = game/'mods'
         plugins = discover_plugins(mods)
         results, plans, targets = [], [], {}
-        installed = {plugin.name.casefold() for plugin in plugins}
-        for spec in MODS + OPTIONAL_MODS:
-            if spec in OPTIONAL_MODS and spec.nro.casefold() not in installed:
-                log(f'{spec.name}: not installed, skipping.')
+        for spec in MODS:
+            installation = find_target(game, spec, plugins)
+            if installation is None:
                 continue
             log(f'Checking {spec.name}...')
             release = client.latest(spec)
@@ -485,18 +477,15 @@ def update_game(game_dir, *, check=False, client=None, running=None, log=print):
                 log(f'{spec.name}: no stable release is available; skipped.')
                 results.append(Result(spec.name, 'no-release'))
                 continue
-            installation = find_target(game, spec, plugins)
             target = installation.target
-            existing = installation.core is not None
             key = str(target).casefold()
             if key in targets:
                 raise UpdateError(f'{spec.name} and {targets[key]} share the same folder: {target}; separate them before updating')
             targets[key] = spec.name
             log(f'{spec.name}: downloading and verifying {release.version}...')
             files = download_release(client, release, spec)
-            if existing:
-                plain_tree(target)
-            current = existing and not installation.misplaced and all(
+            plain_tree(target)
+            current = not installation.misplaced and all(
                 (target/name).is_file() and sha256((target/name).read_bytes()) == sha256(data)
                 for name, data in files.items()
             )
@@ -512,6 +501,9 @@ def update_game(game_dir, *, check=False, client=None, running=None, log=print):
         # Nothing in installed mod folders changes until every download, path,
         # NRO and checksum has passed validation.
         assert_game_closed(running)
+        for spec, installation, _, _ in plans:
+            if not installation.core.is_file():
+                raise UpdateError(f'{spec.name} was removed during the update. Please retry.')
         require_plain(game / 'backups')
         with tempfile.TemporaryDirectory(prefix='.mhgu-update-', dir=game) as temporary:
             staged = stage_changes(mods, temporary, plans)
@@ -555,7 +547,7 @@ def update_game(game_dir, *, check=False, client=None, running=None, log=print):
                 reason = 'cancelled' if isinstance(error, KeyboardInterrupt) else str(error)
                 raise UpdateError(f'Update failed: {reason}{detail}. Backup: {backup}') from error
             for spec, installation, _, result in plans:
-                result.status = 'repaired' if installation.misplaced else 'updated' if installation.core else 'installed'
+                result.status = 'repaired' if installation.misplaced else 'updated'
                 log(f'{spec.name}: {result.status} to {result.version}.')
             log(f'Backup: {backup}')
         return results

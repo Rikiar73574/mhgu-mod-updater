@@ -56,7 +56,7 @@ def main():
     )
     source_hashes = {
         name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
-        for name in ('launcher.py', 'updater.py', 'self_update.py', 'windows_ui.py', 'build_windows.py',
+        for name in ('launcher.py', 'directory.py', 'updater.py', 'self_update.py', 'windows_ui.py', 'build_windows.py',
                      'assets/updater.ico', 'assets/updater.png')
     }
     buildinfo = {

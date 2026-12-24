@@ -30,11 +30,27 @@ are recognized by `hunters_compendium.nro`, so you do not need to rename folders
 or reinstall. Downloads now come from `mhgu-utility`; the legacy ZIP and plugin
 filenames are intentionally retained for compatibility.
 
-**UI Revamp is optional.** Starting with v0.1.5, the updater skips it unless
-`ui_native_rework.nro` is already installed. To opt in, install
-[UI-Revamp.zip](https://github.com/Rikiar73574/mhgu-ui-revamp/releases/latest/download/UI-Revamp.zip)
-once. To opt out, move its folder outside `mods` while the game is closed.
-If v0.1.4 installed it automatically, the default folder is `mods/UI-Native-Rework`.
+## Installed mods only
+
+Starting with v0.1.6, install each mod yourself once. The updater checks only
+managed plugins it finds in the game's `mods` folder. Removing a mod keeps it
+removed. A disabled plugin can still receive updates without being enabled.
+
+## Community release notices
+
+For other installed mods, the updater reads the public
+[MHGURecomp-mods directory](https://github.com/Oddity-git/MHGURecomp-mods)
+and checks matching GitHub and GameBanana pages. It matches folder and plugin
+names locally. No local files or paths are uploaded.
+
+These notices are read-only. Follow the displayed link to review a release.
+The updater compares numeric versions from manifests and recognized release
+notes. If versions are missing or incompatible, it shows the published
+information without guessing whether an upgrade is needed. Renamed folders,
+unlisted mods and ambiguous matches may be skipped. Use `--check` to preview
+all results without changing files.
+
+## Installation repair
 
 Core plugin files are found recursively, regardless of folder names. Extra
 wrapper folders and loose core files are repaired into the correct layout;
@@ -42,11 +58,8 @@ custom fonts and settings move with the mod. Bundles containing separate mod
 folders are split into working installations. Conflicting custom files or
 duplicate core files stop the update before anything is replaced.
 
-Armor Fusion, HuntLog and MHGU Utility still install automatically when missing.
-Existing mod order and disabled
-choices are retained, including disabled wrappers that must be split during
-repair. Older handwritten load-order lists are updated only as needed for new
-installations. Keep the EXE and run it again whenever you want updates.
+Existing mod order and disabled choices are retained when repairing
+misplaced plugins, including plugins inside disabled wrappers.
 
 The whetstone icon uses the same MHGU pixel-sprite style as the game and its
 updater. See the bundled icon notice for the artwork's provenance and rights.
@@ -57,9 +70,7 @@ The updater uses Python's standard library. Its Windows executable bundles
 CPython and the PyInstaller bootloader. Authored code is MIT; bundled components
 retain their own licenses. The executable's `--licenses` option displays them.
 
-Under Wine, v0.1.5 skipped UI Revamp on a clean install, updated a renamed
-installation in place and skipped it again after removal. Physical Windows
-hardware was not available for validation.
+Validation used Wine. Physical Windows hardware was unavailable.
 
 Run the regression suite with `python -m unittest discover -s tests -v`.
 To build on Windows, use official x64 CPython 3.12.10, install

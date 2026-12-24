@@ -14,7 +14,7 @@ A portable Windows updater for [Armor Fusion](https://github.com/Rikiar73574/mhg
 3. Read the result, then start the game normally.
 
 If the updater is elsewhere, select `mhgurecomp.exe` when prompted. No Python
-installation is needed. Only stable GitHub releases are used.
+installation is needed. Releases come from GitHub and GameBanana.
 
 It also checks for a newer updater release. A verified self-update keeps a
 backup of the previous EXE, restarts the new version, then continues with the
@@ -36,19 +36,25 @@ Starting with v0.1.6, install each mod yourself once. The updater checks only
 managed plugins it finds in the game's `mods` folder. Removing a mod keeps it
 removed. A disabled plugin can still receive updates without being enabled.
 
-## Community release notices
+## Community updates
 
 For other installed mods, the updater reads the public
 [MHGURecomp-mods directory](https://github.com/Oddity-git/MHGURecomp-mods)
 and checks matching GitHub and GameBanana pages. It matches folder and plugin
 names locally. No local files or paths are uploaded.
 
-These notices are read-only. Follow the displayed link to review a release.
-The updater compares numeric versions from manifests and recognized release
-notes. If versions are missing or incompatible, it shows the published
-information without guessing whether an upgrade is needed. Renamed folders,
-unlisted mods and ambiguous matches may be skipped. Use `--check` to preview
-all results without changing files.
+Starting with v0.1.7, automatic updates also cover installed copies of Forge,
+KatLib, Better Box, Better Inputs, Damage Numbers, FF14 Damage Text, Key Quest
+Markers, MapAssist, MHGU Monster Health Bar, Multiplayer Roaming, Rise
+Chargeblade for Alchemy Style, UIScale, World(like) Sharpness Gauge and MHGU
+DPS Meter. Each integration requires a matching publisher page and core file.
+The updater checks GitHub SHA-256 digests or GameBanana file size, scan
+results and MD5 checksums before staging the files. GameBanana checksums
+detect download errors and are not publisher signatures.
+
+The updater compares compatible versions or matches an older published binary.
+It skips unknown builds and ambiguous packages. Install dependencies manually. Other recognized listings show manual links.
+Use `--check` to preview without changing files.
 
 ## Installation repair
 

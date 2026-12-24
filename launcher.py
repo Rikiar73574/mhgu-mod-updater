@@ -4,7 +4,6 @@ from pathlib import Path
 import sys
 
 from updater import MODS, update_game
-from directory import check_directory
 from windows_ui import choose_game_dir
 from self_update import VERSION, apply_job, maybe_self_update
 
@@ -25,7 +24,7 @@ def show_licenses():
 
 def main(argv=None):
     names = [mod.name for mod in MODS]
-    parser = argparse.ArgumentParser(description='Update installed copies of '+', '.join(names)+' from their latest stable GitHub releases.')
+    parser = argparse.ArgumentParser(description='Update installed copies of '+', '.join(names)+' and supported community mods.')
     parser.add_argument('--game-dir', type=Path, help='Folder containing mhgurecomp.exe')
     parser.add_argument('--check', action='store_true', help='Check and verify releases without installing or prompting')
     parser.add_argument('--no-pause', action='store_true', help='Do not wait for Enter when finished')
@@ -60,10 +59,7 @@ def main(argv=None):
                                     no_pause=args.no_pause)
         if handoff:
             return 0
-        result = update_game(game, check=args.check)
-        if not result:
-            print("No managed mods installed.")
-        check_directory(game / "mods", MODS)
+        result = update_game(game, check=args.check, community=True)
         if args.check:
             for item in result:
                 print(f'{item.name}: {item.status}' + (f' ({item.version})' if item.version else ''))

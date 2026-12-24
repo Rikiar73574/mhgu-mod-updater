@@ -206,7 +206,7 @@ def safe_zip_name(name):
     return '/'.join(parts)
 
 
-def validate_archive(data, spec):
+def read_zip(data):
     files, seen, kinds = {}, set(), {}
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -248,12 +248,20 @@ def validate_archive(data, spec):
         if isinstance(error, UpdateError):
             raise
         raise UpdateError(f'Invalid ZIP: {error}') from error
+    return files
+
+
+def validate_nro(image, name):
+    if len(image) < 128 or image[16:20] != b'NRO0' or struct.unpack_from('<I', image, 24)[0] != len(image):
+        raise UpdateError(f'{name}: invalid NRO image')
+
+
+def validate_archive(data, spec):
+    files = read_zip(data)
     nros = [name for name in files if name.lower().endswith('.nro')]
     if nros != [spec.nro_path]:
         raise UpdateError(f'{spec.name}: ZIP must contain only {spec.nro_path}')
-    image = files[spec.nro_path]
-    if len(image) < 128 or image[16:20] != b'NRO0' or struct.unpack_from('<I', image, 24)[0] != len(image):
-        raise UpdateError(f'{spec.name}: invalid NRO image')
+    validate_nro(files[spec.nro_path], spec.name)
     if 'SHA256SUMS' not in files:
         raise UpdateError(f'{spec.name}: ZIP is missing SHA256SUMS')
     sums = parse_sums(files['SHA256SUMS'])
@@ -456,7 +464,7 @@ def assert_game_closed(running):
         raise UpdateError('MHGURecomp is running. Close the game, then run the updater again.')
 
 
-def update_game(game_dir, *, check=False, client=None, running=None, log=print):
+def update_game(game_dir, *, check=False, community=False, client=None, running=None, log=print):
     game = Path(game_dir).resolve()
     if not game.is_dir() or not any(p.is_file() and p.name.casefold() == 'mhgurecomp.exe' for p in game.iterdir()):
         raise UpdateError('Choose the folder containing mhgurecomp.exe')
@@ -496,6 +504,16 @@ def update_game(game_dir, *, check=False, client=None, running=None, log=print):
             result = Result(spec.name, 'repair-needed' if installation.misplaced else 'available', release.version, str(target))
             results.append(result)
             plans.append((spec, installation, files, result))
+        if community:
+            from directory import community_plans
+            for plan in community_plans(mods, MODS, plugins, log):
+                spec, installation, _, result = plan
+                key = str(installation.target).casefold()
+                if key in targets:
+                    raise UpdateError(f'Conflicting updates for {installation.target}')
+                targets[key] = spec.name
+                results.append(result)
+                plans.append(plan)
         if check or not plans:
             return results
         # Nothing in installed mod folders changes until every download, path,
@@ -517,6 +535,9 @@ def update_game(game_dir, *, check=False, client=None, running=None, log=print):
                     assert_game_closed(running)
                     require_plain(target)
                     require_plain(target.parent)
+                    for _, installation, _, _ in plans:
+                        if not installation.misplaced and installation.target == target and not installation.core.is_file():
+                            raise UpdateError(f'Plugin removed during update: {installation.core}')
                     target.parent.mkdir(exist_ok=True)
                     saved = backup / target.name
                     had_folder = target.exists()

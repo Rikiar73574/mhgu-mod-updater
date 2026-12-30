@@ -37,6 +37,12 @@ class Mod:
     asset: str
     folder: str
     nro: str
+    legacy_folder: str = ''
+    legacy_nro: str = ''
+
+    @property
+    def plugin_names(self):
+        return self.nro.casefold(), self.legacy_nro.casefold()
 
     @property
     def nro_path(self):
@@ -51,7 +57,8 @@ MODS = (
     Mod('Armor Fusion', 'mhgu-armor-fusion', 'native-armor-fusion.zip', 'armor-fusion', 'armor_fusion.nro'),
     Mod('HuntLog', 'mhgu-huntlog', 'huntlog-mod.zip', 'HuntLog', 'hunter_hud.nro'),
     Mod("MHGU Utility", 'mhgu-utility', 'hunters-compendium.zip', 'hunters-compendium', 'hunters_compendium.nro'),
-    Mod('UI Revamp', 'mhgu-ui-revamp', 'UI-Revamp-updater.zip', 'UI-Native-Rework', 'ui_native_rework.nro'),
+    Mod('UI Revamp', 'mhgu-ui-revamp', 'UI-Revamp-updater.zip', 'ui-revamp', 'ui_revamp.nro',
+        'UI-Native-Rework', 'ui_native_rework.nro'),
 )
 
 
@@ -259,9 +266,10 @@ def validate_nro(image, name):
 def validate_archive(data, spec):
     files = read_zip(data)
     nros = [name for name in files if name.lower().endswith('.nro')]
-    if nros != [spec.nro_path]:
+    legacy = spec.legacy_nro and nros == ['romfs/nativeNX/plugins/' + spec.legacy_nro]
+    if not legacy and nros != [spec.nro_path]:
         raise UpdateError(f'{spec.name}: ZIP must contain only {spec.nro_path}')
-    validate_nro(files[spec.nro_path], spec.name)
+    validate_nro(files[nros[0]], spec.name)
     if 'SHA256SUMS' not in files:
         raise UpdateError(f'{spec.name}: ZIP is missing SHA256SUMS')
     sums = parse_sums(files['SHA256SUMS'])
@@ -269,7 +277,8 @@ def validate_archive(data, spec):
         raise UpdateError('ZIP checksum list does not match its files')
     if any(sha256(files[name]) != digest for name, digest in sums.items()):
         raise UpdateError('ZIP internal SHA-256 checksum mismatch')
-    return files
+    # The previous release can remain cached briefly during a plugin rename.
+    return None if legacy else files
 
 
 def is_link(path):
@@ -310,6 +319,7 @@ class Installation:
     core: Path
     content: Path
     misplaced: bool
+    rename_to: Path | None = None
 
 
 def top_folder(mods, path):
@@ -318,7 +328,7 @@ def top_folder(mods, path):
 
 def find_target(game, spec, plugins):
     mods = game / 'mods'
-    found = [p for p in plugins if p.name.casefold() == spec.nro.casefold()]
+    found = [p for p in plugins if p.name.casefold() in spec.plugin_names]
     if len(found) > 1:
         raise UpdateError(f'Duplicate {spec.nro} installations; resolve these copies first: ' + ', '.join(map(str, found)))
     if not found:
@@ -340,7 +350,10 @@ def find_target(game, spec, plugins):
         raise UpdateError(f'{target} exists without the expected mod; refusing to overwrite it')
     if content != mods and content != target and any(p != core and p.is_relative_to(content) for p in plugins):
         raise UpdateError(f'Multiple plugins share the same folder: {content}; separate them before updating')
-    return Installation(target, core, content, core != target/spec.nro_path)
+    rename_to = canonical if isolated and outer.name.casefold() == spec.legacy_folder.casefold() else None
+    if rename_to and rename_to.exists():
+        raise UpdateError(f'{rename_to} already exists; refusing to merge mod folders')
+    return Installation(target, core, content, bool(rename_to) or core != target/spec.nro_path, rename_to)
 
 
 def promote_content(source, target, core, managed):
@@ -415,6 +428,12 @@ def stage_changes(mods, temporary, plans):
     for stage in units.values():
         if stage.is_dir() and not any(stage.iterdir()):
             stage.rmdir()  # Retire an empty extraction wrapper into the backup.
+    for _, location, _, _ in plans:
+        if location.rename_to:
+            # Commit the staged copy under its new name and retire the original into the backup.
+            retired = Path(temporary)/str(len(units))
+            units[location.rename_to] = units[location.target]
+            units[location.target] = retired
     return units
 
 
@@ -429,9 +448,17 @@ def stage_load_order(mods, temporary, units, plans):
     modern = bool(lines and lines[0].lstrip(' \t').startswith('# Written by the Mods tab'))
     listed = {line.strip() for line in lines if not line.lstrip().startswith('#')}
     disabled = {line.strip()[7:].casefold() for line in lines if line.strip().startswith('# off: ')}
+    updated = original
     added = []
     for _, location, _, _ in plans:
         source = top_folder(mods, location.core)
+        if location.rename_to:
+            name = location.rename_to.name
+            if name.casefold() in disabled or any(line.casefold() == name.casefold() for line in listed):
+                raise UpdateError(f'Conflicting load order entry for {name}')
+            pattern = rb'(?im)^([ \t]*(?:# off: )?)' + re.escape(source.name.encode()) + rb'(?=[ \t]*\r?$)'
+            updated = re.sub(pattern, lambda match: match[1] + name.encode(), updated)
+            continue
         name = location.target.name
         if source == location.target or name in listed or name.casefold() in disabled:
             continue
@@ -444,8 +471,9 @@ def stage_load_order(mods, temporary, units, plans):
                 added.append('# off: '+name)
         elif order.exists() and not modern:
             added.append(name)
-    if not added:
+    if not added and updated == original:
         return
+    original = updated
     if not order.exists():
         # A new UI-style list changes unlisted '_' folders to enabled too, so
         # carry all their existing default-off choices into the new list.
@@ -455,7 +483,7 @@ def stage_load_order(mods, temporary, units, plans):
     ending = b'\r\n' if b'\r\n' in original else b'\n'
     prefix = original + (ending if original and not original.endswith((b'\n', b'\r')) else b'')
     stage = Path(temporary)/str(len(units))
-    stage.write_bytes(prefix + ending.join(name.encode('utf-8') for name in added) + ending)
+    stage.write_bytes(prefix + ending.join(name.encode('utf-8') for name in added) + ending if added else original)
     units[order] = stage
 
 
@@ -485,13 +513,17 @@ def update_game(game_dir, *, check=False, community=False, client=None, running=
                 log(f'{spec.name}: no stable release is available; skipped.')
                 results.append(Result(spec.name, 'no-release'))
                 continue
-            target = installation.target
+            target = installation.rename_to or installation.target
             key = str(target).casefold()
             if key in targets:
                 raise UpdateError(f'{spec.name} and {targets[key]} share the same folder: {target}; separate them before updating')
             targets[key] = spec.name
             log(f'{spec.name}: downloading and verifying {release.version}...')
             files = download_release(client, release, spec)
+            if files is None:
+                log(f'{spec.name}: release still contains the legacy plugin; skipped.')
+                results.append(Result(spec.name, 'no-release'))
+                continue
             plain_tree(target)
             current = not installation.misplaced and all(
                 (target/name).is_file() and sha256((target/name).read_bytes()) == sha256(data)
@@ -536,6 +568,8 @@ def update_game(game_dir, *, check=False, community=False, client=None, running=
                     require_plain(target)
                     require_plain(target.parent)
                     for _, installation, _, _ in plans:
+                        if target == installation.rename_to and target.exists():
+                            raise UpdateError(f'Another folder appeared during update: {target}')
                         if not installation.misplaced and installation.target == target and not installation.core.is_file():
                             raise UpdateError(f'Plugin removed during update: {installation.core}')
                     target.parent.mkdir(exist_ok=True)

@@ -24,7 +24,7 @@ def key(value):
 def candidates(mods, managed):
     if not mods.is_dir():
         return
-    ignored = {spec.nro.casefold() for spec in managed}
+    ignored = {name for spec in managed for name in spec.plugin_names}
     for folder in sorted(mods.iterdir()):
         if not folder.is_dir():
             continue

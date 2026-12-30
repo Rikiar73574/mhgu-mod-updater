@@ -30,6 +30,10 @@ are recognized by `hunters_compendium.nro`, so you do not need to rename folders
 or reinstall. Downloads now come from `mhgu-utility`; the legacy ZIP and plugin
 filenames are intentionally retained for compatibility.
 
+Starting with v0.1.8, the updater replaces `ui_native_rework.nro` with
+`ui_revamp.nro` and renames the default `UI-Native-Rework` folder to `ui-revamp`.
+It keeps custom folder names, load order and enabled or disabled status.
+
 ## Installed mods only
 
 Starting with v0.1.6, install each mod yourself once. The updater checks only
